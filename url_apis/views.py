@@ -9,11 +9,12 @@ from django.shortcuts import (redirect,
                               )
 from rest_framework.viewsets import ModelViewSet
 from .serializers import UrlShortnerSerializer
-from .models import UrlShortner
+from .models import UrlShortner, ClickAnalytics
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.decorators import action
 from .permissions import CustomLoginPermission
+from .tasks import add_user_details
 # Create your views here.
 
 
@@ -80,7 +81,16 @@ class UrlRedirect(View):
         obj = get_object_or_404(UrlShortner, code=code, is_active=True)
         if obj:
             if obj.expires_at and obj.expires_at >= timezone.now():
-                self.background_tasks(request)
+                ip = self.get_client_ip(request)
+                agent = self.get_user_agent(request)
+                refer = self.get_referer(request)
+                city = self.get_city_and_country(ip=ip)
+                add_user_details.delay(ip,
+                                       agent,
+                                       refer,
+                                       city.get('city'),
+                                       city.get('country'),
+                                       obj.id)
                 return redirect(obj.long_url)
             obj.is_active = False
             obj.save()
@@ -101,21 +111,19 @@ class UrlRedirect(View):
     def get_city_and_country(self, *args, **kwargs):
         ip = kwargs.get('ip')
         try:
-            response = requests.get(f'https://ipapi.co/{ip}/json/')
+            if ip in ["127.0.0.1", "0.0.0.0"]:
+                return {"country": "Local", "city": "Local"}
+            response = requests.get(f'https://ipapi.co/{ip}/json/', timeout=3)
             data = response.json()
             return {
                 "country" : data.get('country'),
                 "city": data.get('city')
             }
         except Exception as e:
-            print(e)
             return {
                 "country": None,
                 "city": None
             }
-    def background_tasks(self, request):
-        ip = self.get_client_ip(request)
-        agent = self.get_user_agent(request)
-        refer = self.get_referer(request)
-        city = self.get_city_and_country(request)
-        print(f"IP : {ip} \n Agent :{agent} \n Referer : {refer} \n Country : {city}")
+
+        
+    

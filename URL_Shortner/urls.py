@@ -17,8 +17,10 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import path, include
 from url_apis import urls
+from url_apis.views import UrlRedirect
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('API/', include(urls))
+    path('API/', include(urls)),
+    path('<str:code>/', UrlRedirect.as_view(), name='redirect')
 ]

@@ -14,3 +14,14 @@ class UrlShortnerSerializer(ModelSerializer):
 class UrlResponseSerializer(serializers.Serializer):
     short_url = serializers.CharField()
     created_at = serializers.DateTimeField()
+
+    def __init__(self, instance=None, data=..., **kwargs):
+        fields = kwargs.pop('fields', None)
+        super().__init__(instance, data, **kwargs)
+
+        if fields:
+            allowed = set(fields)
+            existing = set(self.fields)
+            remaining_fields = existing-allowed
+            for field in remaining_fields:
+                self.fields.pop(field)
